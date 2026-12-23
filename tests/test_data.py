@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from spam_classifier.data import load_dataset
+from spam_classifier.data import deduplicate, load_dataset
 
 CSV_CONTENT = (
     "v1,v2,,,\n"
@@ -49,3 +49,19 @@ def test_unknown_label_raises(tmp_path):
     p.write_text("v1,v2\nbogus,hello there\n", encoding="latin-1")
     with pytest.raises(ValueError):
         load_dataset(p)
+
+
+def test_deduplicate_ignores_case_and_punctuation_and_keeps_original_text():
+    df = pd.DataFrame({"label": [1, 1, 0],
+                       "message": ["WIN cash!!!", "win cash", "See you."]})
+    out = deduplicate(df)
+    assert out["message"].tolist() == ["WIN cash!!!", "See you."]
+    assert out.index.tolist() == [0, 1]
+
+
+def test_deduplicate_warns_on_conflicting_labels_and_keeps_first(caplog):
+    df = pd.DataFrame({"label": [1, 0], "message": ["Call me", "call me!"]})
+    with caplog.at_level("WARNING"):
+        out = deduplicate(df)
+    assert out["label"].tolist() == [1]
+    assert "1 duplicated message(s) with conflicting labels" in caplog.text
