@@ -5,6 +5,7 @@ from pathlib import Path
 import joblib
 
 from .config import MODEL_PATH
+from .explain import explain_words
 
 FORMAT_VERSION = 1
 
@@ -64,3 +65,7 @@ class SpamClassifier:
 
     def predict_batch(self, texts: list[str]) -> list[dict]:
         return [self.predict(t) for t in texts]
+
+    def explain(self, text: str) -> list[dict] | None:
+        """Return per-word scores, or None if the model cannot be explained."""
+        return explain_words(self.pipeline, text)
