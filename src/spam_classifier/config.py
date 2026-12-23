@@ -12,5 +12,6 @@ METRICS_PATH = MODELS_DIR / "metrics.json"
 
 RANDOM_STATE = 42
 TEST_SIZE = 0.2
+MIN_PRECISION = 0.98  # target spam precision when choosing the threshold
 
 TFIDF_KWARGS = {"stop_words": "english"}
