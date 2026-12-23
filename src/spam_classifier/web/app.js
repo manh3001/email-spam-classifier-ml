@@ -24,11 +24,29 @@ function labelTag(label) {
   return `<span class="label-tag label-${cls}">${esc(label)}</span>`;
 }
 
+// Highlight each word by its push toward spam or ham. Empty when unsupported.
+function explanationHTML(explanation) {
+  if (!explanation || explanation.length === 0) return "";
+  // The floor of 1 keeps weak evidence from looking strong.
+  const peak = explanation.reduce((max, w) => Math.max(max, Math.abs(w.score)), 1);
+  const words = explanation.map(({ word, score }) => {
+    const title = `${score > 0 ? "+" : ""}${score.toFixed(2)}`;
+    if (Math.abs(score) < 0.1) return `<span title="${title}">${esc(word)}</span>`;
+    const cls = score > 0 ? "word-spam" : "word-ham";
+    const strength = (Math.abs(score) / peak).toFixed(2);
+    return `<span class="word ${cls}" style="--strength:${strength}" title="${title}">${esc(word)}</span>`;
+  }).join(" ");
+  return `<p class="explanation">${words}</p>
+          <p class="legend"><span class="word word-spam" style="--strength:1">pushes toward spam</span>
+            <span class="word word-ham" style="--strength:1">pushes toward ham</span>
+            Stronger color means more influence.</p>`;
+}
+
 async function postPredict(messages) {
   const res = await fetch("/predict", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ messages }),
+    body: JSON.stringify({ messages, explain: true }),
   });
   if (!res.ok) {
     const detail = await res.json().catch(() => ({}));
@@ -61,7 +79,7 @@ $("single-btn").addEventListener("click", async () => {
   try {
     const [r] = await postPredict([$("single-input").value]);
     $("single-result").innerHTML =
-      `<div class="result-card">${labelTag(r.label)} ${barHTML(r.spam_probability)}</div>`;
+      `<div class="result-card">${labelTag(r.label)} ${barHTML(r.spam_probability)}${explanationHTML(r.explanation)}</div>`;
   } catch (err) { showBanner(err.message); }
 });
 
@@ -77,11 +95,21 @@ $("batch-btn").addEventListener("click", async () => {
   try {
     const results = await postPredict(lines);
     const tbody = $("batch-result").querySelector("tbody");
-    tbody.innerHTML = results.map((r) =>
-      `<tr><td>${esc(r.text)}</td><td>${labelTag(r.label)}</td><td>${barHTML(r.spam_probability)}</td></tr>`
-    ).join("");
+    tbody.innerHTML = results.map((r, i) => {
+      const why = explanationHTML(r.explanation);
+      const button = why && `<button class="why-btn" aria-expanded="false" aria-controls="why-${i}">Why?</button>`;
+      const row = `<tr><td>${esc(r.text)}</td><td>${labelTag(r.label)} ${button}</td><td>${barHTML(r.spam_probability)}</td></tr>`;
+      return why ? `${row}<tr id="why-${i}" class="hidden"><td colspan="3">${why}</td></tr>` : row;
+    }).join("");
     $("batch-result").classList.remove("hidden");
   } catch (err) { showBanner(err.message); }
+});
+
+$("batch-result").addEventListener("click", (e) => {
+  const button = e.target.closest(".why-btn");
+  if (!button) return;
+  const hidden = $(button.getAttribute("aria-controls")).classList.toggle("hidden");
+  button.setAttribute("aria-expanded", String(!hidden));
 });
 
 loadMetrics();

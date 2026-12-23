@@ -16,3 +16,9 @@ button:disabled { background: #9db4e8; cursor: not-allowed; }
 table { width: 100%; border-collapse: collapse; margin-top: .75rem; }
 th, td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid #eee; vertical-align: top; font-size: .92rem; }
 .result-card { margin-top: .75rem; }
+.explanation { line-height: 1.9; overflow-wrap: anywhere; }
+.legend { font-size: .8rem; }
+.word { padding: .1rem .25rem; border-radius: 4px; }
+.word-spam { background: rgb(217 48 68 / calc(var(--strength) * .55)); text-decoration: underline; }
+.word-ham { background: rgb(30 150 80 / calc(var(--strength) * .55)); }
+.why-btn { padding: .15rem .5rem; font-size: .8rem; }
