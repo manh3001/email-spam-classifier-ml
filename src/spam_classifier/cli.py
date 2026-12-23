@@ -5,8 +5,8 @@ import logging
 import sys
 from pathlib import Path
 
-from .config import DATA_PATH, METRICS_PATH, MODEL_PATH
-from .predict import SpamClassifier
+from .config import DATA_PATH, MODEL_PATH
+from .predict import ModelFormatError, SpamClassifier
 from .train import train
 
 
@@ -19,7 +19,8 @@ def _build_parser() -> argparse.ArgumentParser:
     t.add_argument("--model", default=str(MODEL_PATH))
     t.add_argument("--test-size", type=float, default=0.2)
     t.add_argument("--seed", type=int, default=42)
-    t.add_argument("--metrics", default=str(METRICS_PATH))
+    t.add_argument("--metrics", default=None,
+                   help="Metrics output path (default: metrics.json beside --model)")
 
     p = sub.add_parser("predict", help="Classify a message or a file of messages")
     p.add_argument("message", nargs="?", default=None)
@@ -32,7 +33,7 @@ def _run_train(args) -> int:
     train(
         data_path=args.data or DATA_PATH,
         model_path=args.model,
-        metrics_path=args.metrics,
+        metrics_path=args.metrics or Path(args.model).with_name("metrics.json"),
         test_size=args.test_size,
         random_state=args.seed,
     )
@@ -42,7 +43,7 @@ def _run_train(args) -> int:
 def _run_predict(args) -> int:
     try:
         clf = SpamClassifier.load(args.model)
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, ModelFormatError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 

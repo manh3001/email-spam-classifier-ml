@@ -1,9 +1,9 @@
 # Email / SMS Spam Classifier (Machine Learning)
 
 Classifies SMS messages as **spam** or **ham** using TF-IDF features and
-scikit-learn. Trains and compares Multinomial Naive Bayes and Logistic
-Regression, then persists the better model (by spam-class F1) as a single
-pipeline artifact.
+scikit-learn. Compares two baselines (Multinomial Naive Bayes and Logistic
+Regression) with a word + character n-gram Logistic Regression, then persists
+the best model by cross-validated spam F1 together with its decision threshold.
 
 ## Project layout
 
@@ -29,6 +29,10 @@ Train (writes `models/spam_pipeline.joblib` and `models/metrics.json`):
 ```bash
 spam-classify train
 ```
+
+Metrics are written beside the model, so `--model path/to/model.joblib` also
+writes `path/to/metrics.json` unless `--metrics` is given. Models saved before the
+versioned format must be retrained.
 
 Predict a single message:
 
@@ -67,9 +71,14 @@ pytest
 ## How it works
 
 1. `data.load_dataset` reads `spam.csv`, drops junk columns, maps `ham/spam` → `0/1`.
-2. `preprocessing.clean_text` lowercases and strips non-alphanumeric characters.
-3. `model.build_pipelines` builds TF-IDF + (NB | LogReg) pipelines.
-4. `train.train` does a stratified split, fits both, and saves the best by spam F1.
-5. `predict.SpamClassifier` loads the saved pipeline and classifies new messages.
+2. `data.deduplicate` removes repeated messages so none appear in both train and test.
+3. `model.build_pipelines` builds the candidates. Each accepts raw text; the
+   baselines clean it, while the n-gram model keeps punctuation and symbols.
+4. `train.train` makes a stratified split, then compares candidates with 5-fold
+   cross-validation on the training split only.
+5. `threshold.choose_threshold` picks the threshold with the highest recall at 98%
+   or better cross-validated precision, falling back to the best F1.
+6. The selected model is evaluated once on the held-out test split and saved.
+7. `predict.SpamClassifier` loads the model with its threshold and classifies messages.
 
 Actual metrics are written to `models/metrics.json` after each training run.

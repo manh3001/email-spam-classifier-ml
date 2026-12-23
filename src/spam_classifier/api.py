@@ -1,6 +1,7 @@
 """FastAPI backend serving the spam classifier UI and JSON API."""
 
 import json
+import logging
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -9,7 +10,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .config import METRICS_PATH, MODEL_PATH
-from .predict import SpamClassifier
+from .predict import ModelFormatError, SpamClassifier
+
+logger = logging.getLogger(__name__)
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 
@@ -22,6 +25,9 @@ def _load_classifier(model_path):
     try:
         return SpamClassifier.load(model_path)
     except FileNotFoundError:
+        return None
+    except ModelFormatError as exc:
+        logger.warning("%s", exc)
         return None
 
 
