@@ -19,6 +19,14 @@ WEB_DIR = Path(__file__).resolve().parent / "web"
 
 class PredictRequest(BaseModel):
     messages: list[str]
+    explain: bool = False
+
+
+def _explanation(classifier, text: str) -> list[dict] | None:
+    words = classifier.explain(text)
+    if words is None:
+        return None
+    return [{"word": w["word"], "score": round(w["score"], 4)} for w in words]
 
 
 def _load_classifier(model_path):
@@ -50,8 +58,12 @@ def create_app(classifier=None, model_path=MODEL_PATH, metrics_path=METRICS_PATH
         texts = [m for m in req.messages if m.strip()]
         if not texts:
             raise HTTPException(status_code=400, detail="Provide at least one non-empty message.")
-        results = app.state.classifier.predict_batch(texts)
-        return [{"text": t, **r} for t, r in zip(texts, results)]
+        classifier = app.state.classifier
+        results = [{"text": t, **r} for t, r in zip(texts, classifier.predict_batch(texts))]
+        if req.explain:
+            for result in results:
+                result["explanation"] = _explanation(classifier, result["text"])
+        return results
 
     @app.get("/metrics")
     def metrics() -> dict:
