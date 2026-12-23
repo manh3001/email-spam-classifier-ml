@@ -48,6 +48,9 @@ async function postPredict(messages) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ messages, explain: true }),
   });
+  if (res.status === 422) {
+    throw new Error("Send up to 100 messages of 5,000 characters each.");
+  }
   if (!res.ok) {
     const detail = await res.json().catch(() => ({}));
     throw new Error(detail.detail || `Request failed (${res.status})`);

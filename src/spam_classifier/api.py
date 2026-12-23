@@ -2,12 +2,14 @@
 
 import json
 import logging
+import os
 from pathlib import Path
+from typing import Annotated
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .config import METRICS_PATH, MODEL_PATH
 from .predict import ModelFormatError, SpamClassifier
@@ -16,9 +18,26 @@ logger = logging.getLogger(__name__)
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 
+# Keep in sync with the 422 message in web/app.js.
+MAX_MESSAGES = 100
+MAX_MESSAGE_CHARS = 5000
+
+# Browsers may cache files but must check for a newer version each time.
+_REVALIDATE = {"Cache-Control": "no-cache"}
+
+
+class _RevalidatedStaticFiles(StaticFiles):
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers.update(_REVALIDATE)
+        return response
+
 
 class PredictRequest(BaseModel):
-    messages: list[str]
+    messages: Annotated[
+        list[Annotated[str, Field(max_length=MAX_MESSAGE_CHARS)]],
+        Field(max_length=MAX_MESSAGES),
+    ]
     explain: bool = False
 
 
@@ -72,16 +91,23 @@ def create_app(classifier=None, model_path=MODEL_PATH, metrics_path=METRICS_PATH
             raise HTTPException(status_code=404, detail="No metrics yet — train the model first.")
         return json.loads(path.read_text(encoding="utf-8"))
 
-    app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
+    app.mount("/static", _RevalidatedStaticFiles(directory=WEB_DIR), name="static")
 
     @app.get("/")
     def index() -> FileResponse:
-        return FileResponse(WEB_DIR / "index.html")
+        return FileResponse(WEB_DIR / "index.html", headers=_REVALIDATE)
 
     return app
 
 
-def serve(host: str = "127.0.0.1", port: int = 8000) -> None:
+def serve() -> None:
+    """Serve on SPAM_HOST:PORT, defaulting to 127.0.0.1:8000."""
     import uvicorn
 
+    host = os.environ.get("SPAM_HOST", "127.0.0.1")
+    port = int(os.environ.get("PORT", "8000"))
     uvicorn.run(create_app(), host=host, port=port)
+
+
+if __name__ == "__main__":
+    serve()
