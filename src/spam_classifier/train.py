@@ -1,6 +1,5 @@
 """Train, compare, and persist the best spam-classification pipeline."""
 
-import joblib
 import json
 import logging
 from pathlib import Path
@@ -23,6 +22,7 @@ from .config import (
 )
 from .data import load_dataset
 from .model import build_pipelines
+from .predict import save_model
 
 logger = logging.getLogger(__name__)
 
@@ -66,8 +66,7 @@ def train(
     best_name, best_pipe, best_acc, best_f1, best_pred = best
     print(f"\nBest model: {best_name} (spam F1={best_f1:.4f})")
 
-    model_path.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump(best_pipe, model_path)
+    save_model(model_path, best_pipe, threshold=0.5, model_name=best_name)
 
     spam_precision = precision_score(y_test, best_pred, pos_label=1, zero_division=0)
     spam_recall = recall_score(y_test, best_pred, pos_label=1, zero_division=0)

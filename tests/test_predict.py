@@ -2,7 +2,7 @@ import joblib
 import pytest
 
 from spam_classifier.model import build_pipelines
-from spam_classifier.predict import SpamClassifier
+from spam_classifier.predict import ModelFormatError, SpamClassifier, save_model
 
 
 def _fitted_classifier():
@@ -51,7 +51,22 @@ def test_load_missing_raises(tmp_path):
 
 def test_load_roundtrip(tmp_path):
     clf = _fitted_classifier()
-    path = tmp_path / "m.joblib"
-    joblib.dump(clf.pipeline, path)
+    path = tmp_path / "models" / "m.joblib"
+    save_model(path, clf.pipeline, threshold=0.7, model_name="logistic_regression")
     loaded = SpamClassifier.load(path)
-    assert loaded.predict("free prize now")["label"] in {"SPAM", "HAM"}
+    assert loaded.threshold == 0.7
+    assert loaded.predict("free prize now") == SpamClassifier(clf.pipeline, 0.7).predict("free prize now")
+
+
+def test_threshold_controls_label():
+    pipeline = _fitted_classifier().pipeline
+    text = "free money click here"
+    assert SpamClassifier(pipeline, threshold=0.0).predict(text)["label"] == "SPAM"
+    assert SpamClassifier(pipeline, threshold=1.0).predict(text)["label"] == "HAM"
+
+
+def test_load_rejects_old_bare_pipeline(tmp_path):
+    path = tmp_path / "old.joblib"
+    joblib.dump(_fitted_classifier().pipeline, path)
+    with pytest.raises(ModelFormatError, match="spam-classify train"):
+        SpamClassifier.load(path)

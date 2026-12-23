@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from .config import DATA_PATH, MODEL_PATH
-from .predict import SpamClassifier
+from .predict import ModelFormatError, SpamClassifier
 from .train import train
 
 
@@ -43,7 +43,7 @@ def _run_train(args) -> int:
 def _run_predict(args) -> int:
     try:
         clf = SpamClassifier.load(args.model)
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, ModelFormatError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 

@@ -1,3 +1,5 @@
+import joblib
+
 from spam_classifier.cli import main
 
 
@@ -35,6 +37,13 @@ def test_predict_from_file(tmp_path, learnable_csv, capsys):
     assert rc == 0
     out = capsys.readouterr().out
     assert out.count("[SPAM]") + out.count("[HAM]") == 2
+
+
+def test_predict_with_old_model_format_errors(tmp_path, capsys):
+    model = tmp_path / "old.joblib"
+    joblib.dump("not a model artifact", model)
+    assert main(["predict", "hello", "--model", str(model)]) == 1
+    assert "spam-classify train" in capsys.readouterr().err
 
 
 def test_predict_without_model_errors(tmp_path, capsys):

@@ -1,5 +1,6 @@
 import json
 
+import joblib
 from fastapi.testclient import TestClient
 
 from spam_classifier.api import create_app
@@ -70,6 +71,14 @@ def test_predict_no_model_is_503(tmp_path):
     client = TestClient(create_app(model_path=tmp_path / "none.joblib"))
     r = client.post("/predict", json={"messages": ["hello"]})
     assert r.status_code == 503
+
+
+def test_old_model_format_is_treated_as_not_loaded(tmp_path):
+    model = tmp_path / "old.joblib"
+    joblib.dump(_fitted_classifier().pipeline, model)
+    client = TestClient(create_app(model_path=model))
+    assert client.get("/health").json()["model_loaded"] is False
+    assert client.post("/predict", json={"messages": ["hello"]}).status_code == 503
 
 
 def test_metrics_returns_json(tmp_path):
