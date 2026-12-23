@@ -8,8 +8,8 @@ from spam_classifier.model import build_pipelines
 from spam_classifier.predict import SpamClassifier
 
 
-def _fitted_classifier():
-    pipe = build_pipelines()["logistic_regression"]
+def _fitted_classifier(name="logistic_regression"):
+    pipe = build_pipelines()[name]
     msgs = [
         "win free money now click here",
         "free cash prize claim now",
@@ -59,6 +59,28 @@ def test_predict_batch_order():
     data = r.json()
     assert [d["text"] for d in data] == ["free prize now", "see you in class tomorrow"]
     assert data[1]["label"] == "HAM"
+
+
+def test_predict_omits_explanation_by_default():
+    client = TestClient(create_app(classifier=_fitted_classifier("logistic_regression_ngrams")))
+    [result] = client.post("/predict", json={"messages": ["free prize"]}).json()
+    assert set(result) == {"text", "label", "spam_probability"}
+
+
+def test_predict_returns_explanation_on_request():
+    client = TestClient(create_app(classifier=_fitted_classifier("logistic_regression_ngrams")))
+    r = client.post("/predict", json={"messages": ["FREE prize!", "see you"], "explain": True})
+    first, second = r.json()
+    assert [w["word"] for w in first["explanation"]] == ["FREE", "prize!"]
+    assert [w["word"] for w in second["explanation"]] == ["see", "you"]
+    score = first["explanation"][0]["score"]
+    assert score > 0 and score == round(score, 4)
+
+
+def test_predict_explanation_is_null_for_unsupported_model():
+    client = TestClient(create_app(classifier=_fitted_classifier("logistic_regression")))
+    [result] = client.post("/predict", json={"messages": ["free prize"], "explain": True}).json()
+    assert result["explanation"] is None
 
 
 def test_predict_empty_is_400():
