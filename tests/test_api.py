@@ -3,7 +3,7 @@ import json
 import joblib
 from fastapi.testclient import TestClient
 
-from spam_classifier.api import create_app
+from spam_classifier.api import create_app, serve
 from spam_classifier.model import build_pipelines
 from spam_classifier.predict import SpamClassifier
 
@@ -81,6 +81,47 @@ def test_predict_explanation_is_null_for_unsupported_model():
     client = TestClient(create_app(classifier=_fitted_classifier("logistic_regression")))
     [result] = client.post("/predict", json={"messages": ["free prize"], "explain": True}).json()
     assert result["explanation"] is None
+
+
+def test_predict_accepts_input_at_the_limits():
+    client = TestClient(create_app(classifier=_fitted_classifier()))
+    r = client.post("/predict", json={"messages": ["a" * 5000] * 100})
+    assert r.status_code == 200
+    assert len(r.json()) == 100
+
+
+def test_predict_rejects_input_over_the_limits():
+    client = TestClient(create_app(classifier=_fitted_classifier()))
+    assert client.post("/predict", json={"messages": ["hi"] * 101}).status_code == 422
+    assert client.post("/predict", json={"messages": ["a" * 5001]}).status_code == 422
+
+
+def test_web_files_are_revalidated():
+    client = TestClient(create_app(classifier=_fitted_classifier()))
+    assert client.get("/").headers["cache-control"] == "no-cache"
+    script = client.get("/static/app.js")
+    assert script.headers["cache-control"] == "no-cache"
+    again = client.get("/static/app.js", headers={"If-None-Match": script.headers["etag"]})
+    assert again.status_code == 304
+
+
+def _capture_serve(monkeypatch):
+    calls = {}
+    monkeypatch.setattr("uvicorn.run", lambda app, **kwargs: calls.update(kwargs))
+    serve()
+    return calls
+
+
+def test_serve_defaults_to_localhost(monkeypatch):
+    monkeypatch.delenv("SPAM_HOST", raising=False)
+    monkeypatch.delenv("PORT", raising=False)
+    assert _capture_serve(monkeypatch) == {"host": "127.0.0.1", "port": 8000}
+
+
+def test_serve_reads_environment(monkeypatch):
+    monkeypatch.setenv("SPAM_HOST", "0.0.0.0")
+    monkeypatch.setenv("PORT", "10000")
+    assert _capture_serve(monkeypatch) == {"host": "0.0.0.0", "port": 10000}
 
 
 def test_predict_empty_is_400():
