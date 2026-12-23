@@ -23,7 +23,6 @@ from .config import (
 )
 from .data import load_dataset
 from .model import build_pipelines
-from .preprocessing import clean_text
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +40,6 @@ def train(
 
     logger.info("Loading dataset from %s", data_path)
     df = load_dataset(data_path)
-    df["message"] = df["message"].apply(clean_text)
 
     X_train, X_test, y_train, y_test = train_test_split(
         df["message"],
